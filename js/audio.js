@@ -1,254 +1,184 @@
-// Festive 16-bit MIDI/Chiptune Christmas Soundtrack — 5 public-domain holiday classics, one per deck!
-// Deck 10: Deck the Halls | Deck 6: Jingle Bells | Deck 12: We Wish You a Merry Christmas
-// Deck 13: Up on the Housetop (fast jogging tempo) | Deck 14: God Rest Ye Merry Gentlemen
+// Warm, real-instrument holiday soundtrack rendered with FluidSynth + FluidR3 GM SoundFont.
+// Title/Menu + Deck 10: track_cozy (Deck the Halls / We Wish You a Merry Christmas — nylon guitar, Rhodes, upright bass, brushes)
+// Deck 6: track_lounge (swung Jingle Bells / God Rest Ye Merry Gentlemen — vibraphone, Rhodes, walking bass, brass pad)
+// Deck 12: track_island (Deck the Halls / Jingle Bells — steel guitar, marimba, steel pan, bass, shaker)
+// Deck 13: track_upbeat (Up on the Housetop / Deck the Halls — clean & acoustic guitar, bass, drum kit, glockenspiel)
+// Deck 14: track_finale (Silent Night / We Wish You a Merry Christmas — strings, harp, nylon guitar, celesta)
+// SFX: soft marimba/harp/glockenspiel samples. No raw oscillator bleeps.
 (function () {
-  let ctx = null, master = null, musicGain = null, sfxGain = null;
+  const BASE = 'assets/audio/';
+  const TRACKS = {
+    1: 'track_cozy.mp3',
+    2: 'track_lounge.mp3',
+    3: 'track_island.mp3',
+    4: 'track_upbeat.mp3',
+    5: 'track_finale.mp3'
+  };
+  const SFX = {
+    found: 'sfx_found.mp3', miss: 'sfx_wrong.mp3', pop: 'sfx_bubble.mp3', click: 'sfx_click.mp3',
+    hint: 'sfx_hint.mp3', fanfare: 'sfx_fanfare.mp3', grandFanfare: 'sfx_grandfanfare.mp3'
+  };
+  const MUSIC_VOL = 0.45;
+  const SFX_VOL = { found: 0.7, miss: 0.55, pop: 0.55, click: 0.5, hint: 0.65, fanfare: 0.8, grandFanfare: 0.85 };
+  const XFADE = 1.1;
+
   let muted = false;
   try { muted = localStorage.getItem('neverender_muted') === '1'; } catch (e) {}
-  let timer = null, nextTime = 0, step = 0, playing = false;
-  let themeId = 1;
 
-  // Each melody step is an 8th note (midi note number, 0 = rest).
-  // Bass plays root/fifth festive oom-pah underneath; sleigh bells jingle on off-beats!
-  const SONGS = {
-    // Room 1 (Deck 10): Deck the Halls (G major, bright holiday bells)
-    1: {
-      bpm: 132,
-      mel: [
-        74,74,74,72, 71,71,69,69, 67,67,69,69, 71,71,67,67,
-        69,71,72,69, 71,71,71,69, 67,67,66,66, 67,67,0,0,
-        74,74,74,72, 71,71,69,69, 67,67,69,69, 71,71,67,67,
-        69,71,72,69, 71,71,71,69, 67,67,66,66, 67,67,0,0,
-        69,69,69,71, 72,72,69,69, 71,71,71,72, 74,74,69,69,
-        71,72,74,76, 78,78,79,79, 78,78,76,76, 74,74,0,0,
-        74,74,74,72, 71,71,69,69, 67,67,69,69, 71,71,67,67,
-        76,76,76,76, 74,74,74,72, 71,71,69,69, 67,67,0,0
-      ],
-      bass: [
-        43,50,43,50, 43,50,45,52, 43,50,48,55, 43,50,43,50,
-        45,52,50,57, 43,50,43,50, 48,55,50,57, 43,50,43,50,
-        43,50,43,50, 43,50,45,52, 43,50,48,55, 43,50,43,50,
-        45,52,50,57, 43,50,43,50, 48,55,50,57, 43,50,43,50,
-        50,57,50,57, 50,57,50,57, 43,50,43,50, 50,57,50,57,
-        43,50,47,54, 45,52,45,52, 50,57,45,52, 50,57,50,57,
-        43,50,43,50, 43,50,45,52, 43,50,48,55, 43,50,43,50,
-        48,55,48,55, 43,50,43,50, 48,55,50,57, 43,50,43,50
-      ]
-    },
-    // Room 2 (Deck 6): Jingle Bells (C major, classic upbeat casino holiday swing)
-    2: {
-      bpm: 138,
-      mel: [
-        76,76,76,0, 76,76,76,0, 76,79,72,74, 76,76,0,0,
-        77,77,77,77, 77,76,76,76, 76,74,74,76, 74,0,79,0,
-        76,76,76,0, 76,76,76,0, 76,79,72,74, 76,76,0,0,
-        77,77,77,77, 77,76,76,76, 79,79,77,74, 72,72,0,0
-      ],
-      bass: [
-        48,55,48,55, 48,55,48,55, 48,55,48,55, 48,55,48,55,
-        53,60,53,60, 48,55,48,55, 50,57,50,57, 55,62,55,62,
-        48,55,48,55, 48,55,48,55, 48,55,48,55, 48,55,48,55,
-        53,60,53,60, 48,55,48,55, 55,62,55,62, 48,55,48,55
-      ]
-    },
-    // Room 3 (Deck 12): We Wish You a Merry Christmas (G major, bright festive 3/4 bounce)
-    3: {
-      bpm: 144,
-      mel: [
-        67,0, 72,0,72,74, 72,71,69,0,69,0,
-        69,0, 74,0,74,76, 74,72,71,0,67,0,
-        67,0, 76,0,76,77, 76,74,72,0,69,0,
-        67,67, 69,0,74,0, 71,0,72,0,0,0,
-        67,0, 72,0,72,0, 72,0,71,0,0,0,
-        71,0, 72,0,71,0, 69,0,67,0,0,0,
-        74,0, 76,0,74,0, 72,0,79,0,67,0,
-        67,67, 69,0,74,0, 71,0,72,0,0,0
-      ],
-      bass: [
-        43,50, 48,55,48,55, 45,52,45,52,45,52,
-        45,52, 50,57,50,57, 43,50,43,50,43,50,
-        43,50, 48,55,48,55, 45,52,45,52,45,52,
-        43,50, 45,52,50,57, 43,50,48,55,48,55,
-        43,50, 48,55,48,55, 48,55,43,50,43,50,
-        43,50, 48,55,43,50, 50,57,43,50,43,50,
-        50,57, 48,55,50,57, 48,55,43,50,43,50,
-        43,50, 45,52,50,57, 43,50,48,55,48,55
-      ]
-    },
-    // Room 4 (Deck 13): Up on the Housetop (F major, energetic 154 BPM jogging sprint!)
-    4: {
-      bpm: 154,
-      mel: [
-        77,77,77,79, 77,74,72,69, 72,0,74,0, 72,0,0,0,
-        77,77,77,79, 77,74,72,69, 72,0,74,0, 72,0,0,0,
-        74,74,74,0, 72,72,72,0, 70,70,70,72, 69,0,65,0,
-        74,74,74,77, 72,72,72,69, 70,70,72,74, 72,0,65,0
-      ],
-      bass: [
-        41,48,41,48, 41,48,41,48, 46,53,46,53, 41,48,41,48,
-        41,48,41,48, 41,48,41,48, 46,53,46,53, 41,48,41,48,
-        46,53,46,53, 41,48,41,48, 43,50,48,55, 41,48,41,48,
-        46,53,46,53, 41,48,41,48, 43,50,48,55, 41,48,41,48
-      ]
-    },
-    // Room 5 (Deck 14): God Rest Ye Merry Gentlemen (E minor, rich festive holiday finale!)
-    5: {
-      bpm: 134,
-      mel: [
-        64,0, 64,0,71,0, 71,0,69,0,67,0, 66,0,64,0, 62,0,64,0,66,0,67,0, 69,0,71,0,71,0,0,0,
-        64,0, 64,0,71,0, 71,0,69,0,67,0, 66,0,64,0, 62,0,64,0,66,0,67,0, 69,0,71,0,71,0,0,0,
-        72,0, 69,0,71,0, 72,0,74,0,76,0, 71,0,69,0, 67,0,64,0,66,0,67,0, 69,0,67,0,69,0,71,0,
-        72,0, 71,69,67,0, 66,0,64,0,67,0, 66,0,64,0, 69,0,67,66,64,0,62,0, 64,0,64,0,0,0,0,0
-      ],
-      bass: [
-        40,47, 40,47,40,47, 40,47,45,52,43,50, 47,54,40,47, 38,45,40,47,47,54,43,50, 45,52,47,54,47,54,47,54,
-        40,47, 40,47,40,47, 40,47,45,52,43,50, 47,54,40,47, 38,45,40,47,47,54,43,50, 45,52,47,54,47,54,47,54,
-        48,55, 45,52,47,54, 48,55,38,45,40,47, 47,54,45,52, 43,50,40,47,47,54,43,50, 45,52,43,50,45,52,47,54,
-        48,55, 47,54,43,50, 47,54,40,47,43,50, 47,54,40,47, 45,52,47,54,40,47,38,45, 40,47,40,47,40,47,40,47
-      ]
-    }
-  };
+  let ctx = null, master = null, musicBus = null, sfxBus = null;
+  const buffers = {};
+  const loading = {};
+  let unlocked = false;
+  let wantTheme = 1;
+  let current = null; // { id, src, gain, el }
+  const htmlEls = {}; // fallback players
+  let useFallback = false;
 
-  function curSong() { return SONGS[themeId] || SONGS[1]; }
-  function curStepDur() { return 60 / curSong().bpm / 2; } // 8th notes
-  function midi(n) { return 440 * Math.pow(2, (n - 69) / 12); }
-
-  function ensure() {
-    if (ctx) return;
+  function ensureCtx() {
+    if (ctx) return ctx;
     const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return;
-    ctx = new AC();
+    if (!AC) { useFallback = true; return null; }
+    try {
+      ctx = new AC();
+    } catch (e) { useFallback = true; return null; }
     master = ctx.createGain(); master.gain.value = muted ? 0 : 1; master.connect(ctx.destination);
-    musicGain = ctx.createGain(); musicGain.gain.value = 0.34; musicGain.connect(master);
-    sfxGain = ctx.createGain(); sfxGain.gain.value = 0.62; sfxGain.connect(master);
-    const delay = ctx.createDelay(); delay.delayTime.value = 0.24;
-    const fb = ctx.createGain(); fb.gain.value = 0.18;
-    const wet = ctx.createGain(); wet.gain.value = 0.22;
-    musicGain.connect(delay); delay.connect(fb); fb.connect(delay); delay.connect(wet); wet.connect(master);
+    musicBus = ctx.createGain(); musicBus.gain.value = MUSIC_VOL; musicBus.connect(master);
+    sfxBus = ctx.createGain(); sfxBus.gain.value = 1; sfxBus.connect(master);
+    return ctx;
   }
 
-  function tone(freq, t, dur, type, vol, dest, opts) {
-    opts = opts || {};
-    const o = ctx.createOscillator(); o.type = type || 'square'; o.frequency.setValueAtTime(freq, t);
-    if (opts.slide) o.frequency.exponentialRampToValueAtTime(opts.slide, t + dur);
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(vol, t + (opts.attack || 0.004));
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    let node = o;
-    if (opts.filter) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = opts.filter; o.connect(f); node = f; }
-    node.connect(g); g.connect(dest || musicGain);
-    o.start(t); o.stop(t + dur + 0.05);
+  function loadBuffer(file) {
+    if (buffers[file]) return Promise.resolve(buffers[file]);
+    if (loading[file]) return loading[file];
+    if (!ctx || !window.fetch) return Promise.resolve(null);
+    loading[file] = fetch(BASE + file).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
+      .then(ab => new Promise((res, rej) => {
+        const p = ctx.decodeAudioData(ab, res, rej);
+        if (p && p.then) p.then(res, rej);
+      }))
+      .then(buf => { buffers[file] = buf; return buf; })
+      .catch(() => null);
+    return loading[file];
   }
 
-  let noiseBuf = null;
-  function noise(t, dur, vol, hp, dest) {
-    if (!noiseBuf) { noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
-    const s = ctx.createBufferSource(); s.buffer = noiseBuf;
-    const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = hp || 7000;
-    const g = ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    s.connect(f); f.connect(g); g.connect(dest || musicGain); s.start(t); s.stop(t + dur + 0.02);
-  }
-
-  function chime(freq, t, vol) {
-    tone(freq, t, 0.55, 'sine', vol, musicGain, { attack: 0.002 });
-    tone(freq * 2, t, 0.28, 'triangle', vol * 0.4, musicGain, { attack: 0.002 });
-    tone(freq * 3, t, 0.14, 'sine', vol * 0.16, musicGain, { attack: 0.002 });
-  }
-
-  function scheduleStep(s, t) {
-    const song = curSong(), STEP = curStepDur();
-    const i = s % song.mel.length;
-    const m = song.mel[i];
-    const b = song.bass[i % song.bass.length];
-
-    // Bright chiptune + holiday glockenspiel melody!
-    if (m) {
-      tone(midi(m), t, STEP * 0.92, 'square', 0.11, musicGain, { filter: 2800 });
-      chime(midi(m + 12), t, 0.15);
+  // ---------- fallback: plain HTMLAudio elements (older browsers) ----------
+  function htmlEl(file, loop) {
+    if (!htmlEls[file]) {
+      const el = new Audio(BASE + file);
+      el.loop = !!loop; el.preload = 'auto';
+      htmlEls[file] = el;
     }
-    // Warm oom-pah festive triangle bass
-    if (b) {
-      tone(midi(b), t, STEP * 0.88, 'triangle', 0.28, musicGain);
-    }
-    // Crisp sleigh-bell jingles on every beat & off-beat
-    if (s % 2 === 0) {
-      noise(t, 0.07, 0.14, 7800);
-      if (s % 4 === 0) tone(110, t, 0.12, 'sine', 0.22, musicGain, { slide: 46 });
-    } else {
-      noise(t, 0.05, 0.10, 8800);
-    }
+    return htmlEls[file];
+  }
+  function fallbackPlayTheme(id) {
+    const file = TRACKS[id] || TRACKS[1];
+    Object.keys(htmlEls).forEach(f => { if (f.indexOf('track_') === 0 && f !== file) { try { htmlEls[f].pause(); } catch (e) {} } });
+    const el = htmlEl(file, true);
+    el.volume = muted ? 0 : MUSIC_VOL;
+    const p = el.play(); if (p && p.catch) p.catch(() => {});
+    current = { id, el };
   }
 
-  function loop() {
-    if (!playing) return;
-    while (nextTime < ctx.currentTime + 0.15) {
-      scheduleStep(step, nextTime);
-      nextTime += curStepDur(); step++;
+  // ---------- music ----------
+  function startTrack(id) {
+    const file = TRACKS[id] || TRACKS[1];
+    if (useFallback || !ctx) { fallbackPlayTheme(id); return; }
+    loadBuffer(file).then(buf => {
+      if (!unlocked || wantTheme !== id) return;
+      if (!buf) { useFallback = true; fallbackPlayTheme(id); return; }
+      if (current && current.id === id && current.src) return;
+      const now = ctx.currentTime;
+      const src = ctx.createBufferSource();
+      src.buffer = buf; src.loop = true;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(1, now + XFADE);
+      src.connect(g); g.connect(musicBus);
+      src.start(now);
+      if (current && current.src) {
+        const old = current;
+        old.gain.gain.cancelScheduledValues(now);
+        old.gain.gain.setValueAtTime(old.gain.gain.value, now);
+        old.gain.gain.linearRampToValueAtTime(0.0001, now + XFADE);
+        setTimeout(() => { try { old.src.stop(); } catch (e) {} }, (XFADE + 0.2) * 1000);
+      } else if (current && current.el) {
+        try { current.el.pause(); } catch (e) {}
+      }
+      current = { id, src, gain: g };
+    });
+  }
+
+  function duck(amount, seconds) {
+    if (!ctx || useFallback) return;
+    const now = ctx.currentTime;
+    musicBus.gain.cancelScheduledValues(now);
+    musicBus.gain.setTargetAtTime(MUSIC_VOL * amount, now, 0.15);
+    musicBus.gain.setTargetAtTime(MUSIC_VOL, now + seconds, 0.6);
+  }
+
+  function playSfx(name) {
+    if (!unlocked) return;
+    const file = SFX[name];
+    if (!file) return;
+    if (useFallback || !ctx) {
+      try { const el = new Audio(BASE + file); el.volume = muted ? 0 : (SFX_VOL[name] || 0.6); const p = el.play(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+      return;
     }
-    timer = setTimeout(loop, 40);
+    loadBuffer(file).then(buf => {
+      if (!buf) return;
+      const src = ctx.createBufferSource(); src.buffer = buf;
+      const g = ctx.createGain(); g.gain.value = SFX_VOL[name] || 0.6;
+      src.connect(g); g.connect(sfxBus); src.start();
+    });
+  }
+
+  // iOS: playing a silent buffer inside the gesture fully unlocks audio
+  function kickSilent() {
+    if (!ctx) return;
+    try {
+      const b = ctx.createBuffer(1, 1, 22050);
+      const s = ctx.createBufferSource(); s.buffer = b; s.connect(ctx.destination); s.start(0);
+    } catch (e) {}
   }
 
   const A = {
     unlock() {
-      ensure();
-      if (!ctx) return;
-      if (ctx.state === 'suspended') ctx.resume();
-      if (!playing) { playing = true; nextTime = ctx.currentTime + 0.05; loop(); }
+      ensureCtx();
+      unlocked = true;
+      if (ctx && ctx.state !== 'running') {
+        const p = ctx.resume(); if (p && p.catch) p.catch(() => {});
+      }
+      kickSilent();
+      if (!current || (current.id !== wantTheme)) startTrack(wantTheme);
+      else if (current.el && current.el.paused) { const p = current.el.play(); if (p && p.catch) p.catch(() => {}); }
+      // warm the cache for other tracks & sfx
+      if (ctx && !useFallback) {
+        Object.values(TRACKS).forEach(f => loadBuffer(f));
+        Object.values(SFX).forEach(f => loadBuffer(f));
+      }
     },
     setTheme(id) {
-      if (SONGS[id] && themeId !== id) { themeId = id; step = 0; }
+      id = TRACKS[id] ? id : 1;
+      if (wantTheme === id && current && current.id === id) return;
+      wantTheme = id;
+      if (unlocked) startTrack(id);
     },
     isMuted() { return muted; },
     toggleMute() {
       muted = !muted;
       try { localStorage.setItem('neverender_muted', muted ? '1' : '0'); } catch (e) {}
-      if (master) master.gain.setTargetAtTime(muted ? 0 : 1, ctx.currentTime, 0.02);
+      if (master && ctx) master.gain.setTargetAtTime(muted ? 0 : 1, ctx.currentTime, 0.05);
+      Object.keys(htmlEls).forEach(f => { if (f.indexOf('track_') === 0) htmlEls[f].volume = muted ? 0 : MUSIC_VOL; });
       return muted;
     },
-    found() {
-      if (!ctx) return; const t = ctx.currentTime;
-      [84, 88, 91, 96].forEach((n, i) => {
-        tone(midi(n), t + i * 0.055, 0.32, 'triangle', 0.34, sfxGain);
-        tone(midi(n + 12), t + i * 0.055, 0.24, 'sine', 0.14, sfxGain);
-      });
-    },
-    miss() {
-      if (!ctx) return; const t = ctx.currentTime;
-      tone(150, t, 0.16, 'sine', 0.35, sfxGain, { slide: 65 });
-      noise(t, 0.06, 0.10, 320, sfxGain);
-    },
-    pop() {
-      if (!ctx) return; const t = ctx.currentTime;
-      tone(540, t, 0.08, 'triangle', 0.18, sfxGain, { slide: 980 });
-    },
-    hint() {
-      if (!ctx) return; const t = ctx.currentTime;
-      [79, 83, 86, 91].forEach((n, i) => tone(midi(n), t + i * 0.08, 0.38, 'sine', 0.24, sfxGain));
-    },
-    click() {
-      if (!ctx) return; tone(680, ctx.currentTime, 0.06, 'triangle', 0.12, sfxGain, { slide: 920 });
-    },
-    fanfare() {
-      if (!ctx) return; const t = ctx.currentTime;
-      // "We Wish You a Merry Christmas" celebratory chime burst!
-      const mel = [[67,0],[72,.14],[72,.28],[74,.38],[72,.48],[71,.58],[69,.68],[69,.82],[74,.96],[71,1.10],[72,1.24]];
-      mel.forEach(([n, d]) => {
-        tone(midi(n), t + d, 0.34, 'square', 0.16, sfxGain, { filter: 3200 });
-        tone(midi(n + 12), t + d, 0.45, 'sine', 0.18, sfxGain);
-      });
-      for (let i = 0; i < 12; i++) noise(t + 0.1 + i * 0.1, 0.07, 0.12, 7800, sfxGain);
-    },
-    grandFanfare() {
-      if (!ctx) return; const t = ctx.currentTime;
-      const mel = [[67,0],[72,.13],[72,.26],[74,.36],[72,.46],[71,.56],[69,.66],[74,.80],[76,.92],[74,1.04],[72,1.16],[79,1.32],[84,1.50]];
-      mel.forEach(([n, d]) => {
-        tone(midi(n), t + d, 0.42, 'square', 0.18, sfxGain, { filter: 3400 });
-        tone(midi(n + 12), t + d, 0.55, 'sine', 0.22, sfxGain);
-      });
-      [48, 52, 55, 60].forEach(n => tone(midi(n), t + 1.5, 1.6, 'triangle', 0.16, sfxGain));
-      for (let i = 0; i < 18; i++) noise(t + 0.1 + i * 0.09, 0.08, 0.14, 8000, sfxGain);
-    }
+    found() { playSfx('found'); },
+    miss() { playSfx('miss'); },
+    pop() { playSfx('pop'); },
+    hint() { playSfx('hint'); },
+    click() { playSfx('click'); },
+    fanfare() { duck(0.35, 7); playSfx('fanfare'); },
+    grandFanfare() { duck(0.3, 8); playSfx('grandFanfare'); },
+    _debug() { return { unlocked, wantTheme, current: current ? current.id : null, useFallback, ctxState: ctx ? ctx.state : null, loaded: Object.keys(buffers) }; }
   };
   window.GameAudio = A;
 })();
