@@ -377,3 +377,34 @@ img{-webkit-user-drag:none;user-drag:none}
 .mp-finale-btn[hidden]{display:none !important}
 .finale-mermaid img{width:100% !important;height:100% !important;object-fit:cover !important;object-position:50% 45% !important;transform:none !important}
 .finale-stats{color:#0d5c63 !important}
+
+/* === PHASE 2.5: REAL-PHONE PLAYTEST FIXES === */
+html,body,#screen-room,.viewport{overscroll-behavior:none !important;overscroll-behavior-x:none !important;touch-action:none !important;-webkit-user-select:none;user-select:none}
+.map-scroll{touch-action:pan-y !important;overscroll-behavior-y:contain}
+.key-scroll{touch-action:pan-x !important;overscroll-behavior-x:contain}
+
+/* Strict world stacking order: room-bg (1) < hotspots (2) < speech bubble (5, click-through) < items (10) < fx (15) */
+.room-bg{position:relative;z-index:1}
+#hotspots-layer{position:absolute;inset:0;z-index:2}
+#world > .bubble{position:absolute;z-index:5 !important;pointer-events:none !important;transform-origin:0 0 !important;width:max-content;max-width:255px;animation:none !important}
+#world > .bubble.pop-in{animation:none !important}
+#items-layer{position:absolute;inset:0;z-index:10 !important;pointer-events:none}
+#items-layer .hitem{z-index:10;pointer-events:auto}
+#fx-layer{position:absolute;inset:0;z-index:15;pointer-events:none}
+
+/* Subtle natural lighting blend on hidden items (remove bright sticker glow/halo until hinted!) */
+.hitem img{filter:var(--item-fx, brightness(.86) saturate(.88)) drop-shadow(0 2px 3px rgba(0,0,0,.48)) !important;opacity:.94;transition:transform .2s ease,filter .25s ease}
+.hitem.hinted img{filter:brightness(1.18) saturate(1.25) drop-shadow(0 0 12px #ffd166) drop-shadow(0 0 22px #2ec4b6) !important;opacity:1}
+
+/* Nautical Left / Right Pan Arrow Buttons for Portrait Phones */
+.pan-btn{position:absolute;top:50%;transform:translateY(-50%);z-index:22;width:44px;height:68px;border-radius:16px;border:1.5px solid rgba(232,191,106,.75);background:linear-gradient(180deg,rgba(8,36,52,.72),rgba(5,20,32,.82));color:#ffd982;font-size:32px;line-height:1;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 16px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,235,180,.28);backdrop-filter:blur(4px);cursor:pointer;padding:0;transition:opacity .2s,transform .15s}
+.pan-btn:active{transform:translateY(-50%) scale(.93);background:rgba(16,66,88,.9)}
+.pan-btn[hidden]{display:none !important}
+.pan-left{left:calc(var(--sal,0px) + 6px)}
+.pan-right{right:calc(var(--sar,0px) + 6px)}
+
+/* Subtle Fresh Game / Reset Progress Button on Ship Deck Map */
+.map-reset-wrap{text-align:center;margin:14px auto 6px}
+.reset-progress-btn{background:rgba(10,36,52,.55);color:#e9d6ad;border:1px solid rgba(232,191,106,.45);border-radius:99px;padding:7px 16px;font-family:Georgia,serif;font-size:12px;letter-spacing:.3px;cursor:pointer;transition:background .2s,border-color .2s}
+.reset-progress-btn:active{transform:scale(.97)}
+.reset-progress-btn.confirming{background:#8b1e24;color:#fff;border-color:#ffd166;font-weight:700}

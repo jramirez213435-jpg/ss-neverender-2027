@@ -64,6 +64,9 @@
         <button class="btn btn-gold mp-finale-btn" id="btn-open-finale" hidden>🥂 View Grand Finale Toast</button>
       </div>
       <div class="deck-list" id="deck-list"></div>
+      <div class="map-reset-wrap">
+        <button class="reset-progress-btn" id="btn-reset-progress" type="button">↻ Fresh Game / Reset Progress</button>
+      </div>
       <div class="map-footer">Norwegian Jewel · 5 notorious decks · Merry Christmas, COTF! 🎄</div>
     </div>
   </section>
@@ -74,11 +77,14 @@
       <div class="world" id="world">
         <img class="room-bg" id="room-bg" src="assets/img/room1.webp" alt="" draggable="false">
         <div id="hotspots-layer"></div>
+        <div class="bubble" id="bubble" hidden><div class="bubble-name"></div><div class="bubble-text"></div></div>
         <div id="items-layer"></div>
         <div id="fx-layer"></div>
       </div>
-      <div class="bubble" id="bubble" hidden><div class="bubble-name"></div><div class="bubble-text"></div></div>
     </div>
+
+    <button class="pan-btn pan-left" id="btn-pan-left" type="button" aria-label="Pan left" hidden>‹</button>
+    <button class="pan-btn pan-right" id="btn-pan-right" type="button" aria-label="Pan right" hidden>›</button>
 
     <header class="hud-top">
       <button class="round-btn" id="btn-room-back" aria-label="Back to deck map">‹</button>
@@ -91,7 +97,7 @@
         <button class="mute-btn inline" data-mute aria-label="Toggle music">♪</button>
       </div>
     </header>
-    <div class="room-hint-tip" id="pan-tip">Drag to look around · Pinch to zoom · Tap characters to chat</div>
+    <div class="room-hint-tip" id="pan-tip">Drag or tap arrows to pan · Pinch to zoom</div>
 
     <footer class="keybar" id="keybar">
       <div class="keybar-trim"></div>
@@ -147,7 +153,7 @@
       <div class="complete-stars finale-stars">★ ★ ★ ★ ★</div>
       <h2 class="complete-title finale-title">All 5 Decks Cleared!</h2>
       <div class="complete-sub finale-stats" id="finale-stats">50/50 Items Found · Grand Champion of the Fence</div>
-      <p class="complete-joke finale-toast">The 2027 S.S. Neverender Mermaid raises her glass to you — you survived Josh's morning jog, the Casino Cosmica open bar, the midnight buffet, and Deanna's great Black Beauty heist!</p>
+      <p class="complete-joke finale-toast">The 2027 S.S. Neverender Mermaid raises her glass to you — you survived Josh's morning jog, the Casino Cosmica open bar, the midnight buffet, and the Freestyle Sun Deck!</p>
       <div class="complete-divider"><i></i>🥂<i></i></div>
       <p class="complete-message finale-message">Merry Christmas!<br>Looking forward to seeing you all on the S.S.&nbsp;Neverender!</p>
       <div class="complete-sign">— Steve &amp; Deanna 🎄⚓</div>

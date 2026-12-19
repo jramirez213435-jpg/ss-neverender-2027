@@ -1,4 +1,4 @@
-/* S.S. Neverender: Find the Fence — Complete 5-Deck Mobile Game */
+/* S.S. Neverender: Find the Fence — Complete 5-Deck Mobile Game (Real-Phone Optimized) */
 (function () {
   'use strict';
   const D = window.GAME_DATA, A = window.GameAudio;
@@ -29,12 +29,23 @@
     return Object.keys(progress.cleared).filter(k => D.rooms[k]).length;
   }
 
+  let toastTimer = 0;
+  function showToast(msg) {
+    const t = $('#toast');
+    if (!t) return;
+    t.textContent = msg;
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.hidden = true; }, 2600);
+  }
+
   // ---------- screens ----------
   function show(id) {
     $$('.screen').forEach(s => s.classList.toggle('active', s.id === id));
-    if (id === 'screen-map') { renderDeckMap(); sizeMapTop(); }
-    if (id === 'screen-room') requestAnimationFrame(() => cam.fit(true));
-    if (id === 'screen-title' || id === 'screen-map') A.setTheme(1);
+    if (id === 'screen-map') { stopAutoTalk(); renderDeckMap(); sizeMapTop(); }
+    if (id === 'screen-room') { requestAnimationFrame(() => { cam.fit(true); startAutoTalk(); }); }
+    if (id === 'screen-title') { stopAutoTalk(); A.setTheme(1); }
+    if (id === 'screen-map') A.setTheme(1);
   }
 
   // ---------- audio unlock + mute ----------
@@ -58,6 +69,31 @@
   $('#btn-room-back').addEventListener('click', () => { A.click(); hideBubble(); show('screen-map'); });
   $('#btn-open-finale').addEventListener('click', () => { A.click(); openGrandFinale(); });
 
+  // ---------- Fresh Game / Reset Progress ----------
+  const resetBtn = $('#btn-reset-progress');
+  let resetConfirmTimer = 0;
+  function clearResetConfirm() {
+    clearTimeout(resetConfirmTimer);
+    resetBtn.classList.remove('confirming');
+    resetBtn.textContent = '↻ Fresh Game / Reset Progress';
+  }
+  resetBtn.addEventListener('click', () => {
+    A.click();
+    if (!resetBtn.classList.contains('confirming')) {
+      resetBtn.classList.add('confirming');
+      resetBtn.textContent = 'Tap again to confirm reset (0/5)';
+      clearTimeout(resetConfirmTimer);
+      resetConfirmTimer = setTimeout(clearResetConfirm, 4200);
+      return;
+    }
+    clearResetConfirm();
+    progress = { cleared: {} };
+    try { localStorage.removeItem(STORE_KEY); } catch (e) {}
+    saveProgress(progress);
+    renderDeckMap();
+    showToast('Progress reset — fresh 5-deck voyage ready!');
+  });
+
   // ---------- deck map ----------
   function sizeMapTop() {
     const tb = document.querySelector('#screen-map .topbar');
@@ -67,6 +103,7 @@
   new MutationObserver(sizeMapTop).observe(document.getElementById('screen-map'), { attributes: true });
 
   function renderDeckMap() {
+    clearResetConfirm();
     const list = $('#deck-list');
     list.innerHTML = '';
     const nCleared = clearedCount();
@@ -75,8 +112,6 @@
     $('#mp-fill').style.width = (nCleared * 20) + '%';
     $('#btn-open-finale').hidden = nCleared < 5;
 
-    // Order decks nicely: Deck 10 first (Steve & Deanna's deck) or top-to-bottom ship order?
-    // Let's keep Deck 10 highlighted at top or ship order; D.decks is in play order (10, 6, 12, 13, 14) so Deck 10 is right at the top!
     D.decks.forEach(d => {
       const rec = progress.cleared[d.room];
       const row = document.createElement('button');
@@ -135,6 +170,7 @@
   const viewport = $('#viewport'), world = $('#world'), roomBg = $('#room-bg');
   const itemsLayer = $('#items-layer'), hotspotsLayer = $('#hotspots-layer'), fxLayer = $('#fx-layer');
   const keyScroll = $('#key-scroll'), bubble = $('#bubble'), cluePop = $('#clue-pop');
+  const panLeftBtn = $('#btn-pan-left'), panRightBtn = $('#btn-pan-right');
   const state = { roomId: 1, found: new Set(), startTime: 0, hints: 0, charIdx: {}, done: false };
   let itemEls = {}, keyEls = {};
 
@@ -160,6 +196,7 @@
       el.dataset.id = it.id;
       el.style.left = it.x + 'px'; el.style.top = it.y + 'px';
       el.style.setProperty('--rot', (it.rot || 0) + 'deg');
+      if (it.fx) el.style.setProperty('--item-fx', it.fx);
       const img = document.createElement('img');
       img.src = 'assets/items/' + it.id + '.webp';
       img.alt = it.name; img.draggable = false;
@@ -206,12 +243,18 @@
     clueTimer = setTimeout(() => { cluePop.hidden = true; }, 3800);
   }
 
-  // ---------- camera (pan + pinch zoom + double-tap) ----------
+  // ---------- camera (pan + pinch zoom + portrait pan arrows + iOS swipe guard) ----------
   const cam = { x: 0, y: 0, s: 1, minS: .5, maxS: 3, vw: 0, vh: 0, anim: 0 };
   function insets() {
     const top = ($('#screen-room .hud-top').offsetHeight || 56) + 4;
     const bot = ($('#keybar').offsetHeight || 86) + 4;
     return { top, bot };
+  }
+  function updatePanArrows() {
+    const ww = R.w * cam.s;
+    const canPanX = ww > cam.vw + 16;
+    panLeftBtn.hidden = !canPanX || cam.x >= -8;
+    panRightBtn.hidden = !canPanX || cam.x <= cam.vw - ww + 8;
   }
   cam.clamp = function () {
     const ins = insets();
@@ -224,6 +267,8 @@
   };
   cam.apply = function () {
     world.style.transform = 'translate3d(' + cam.x.toFixed(1) + 'px,' + cam.y.toFixed(1) + 'px,0) scale(' + cam.s.toFixed(4) + ')';
+    world.style.setProperty('--cam-s', cam.s.toFixed(4));
+    updatePanArrows();
     positionBubble();
   };
   cam.fit = function (center) {
@@ -268,19 +313,37 @@
   window.addEventListener('resize', () => { if ($('#screen-room').classList.contains('active')) cam.fit(false); });
   window.addEventListener('orientationchange', () => setTimeout(() => cam.fit(true), 250));
 
+  panLeftBtn.addEventListener('click', e => {
+    e.stopPropagation(); A.click(); hideTip();
+    const step = Math.max(180, cam.vw * 0.62);
+    cam.animateTo(Math.min(0, cam.x + step), cam.y, cam.s, 320);
+  });
+  panRightBtn.addEventListener('click', e => {
+    e.stopPropagation(); A.click(); hideTip();
+    const step = Math.max(180, cam.vw * 0.62);
+    const minX = cam.vw - R.w * cam.s;
+    cam.animateTo(Math.max(minX, cam.x - step), cam.y, cam.s, 320);
+  });
+
+  // Generous invisible hitboxes: minimum 58x58 CSS px even on tiny sneaky items!
   function updateHitSizes() {
     R.items.forEach(it => {
       const el = itemEls[it.id];
       if (!el) return;
       const hit = el.querySelector('.hit');
       const iw = (it._w || it.h), ih = it.h;
-      const minWorld = 46 / cam.s;
-      hit.style.width = Math.max(iw + 10, minWorld) + 'px';
-      hit.style.height = Math.max(ih + 10, minWorld) + 'px';
+      const minWorld = 58 / Math.max(0.25, cam.s);
+      hit.style.width = Math.max(iw + 18, minWorld) + 'px';
+      hit.style.height = Math.max(ih + 18, minWorld) + 'px';
     });
   }
 
-  // pointer handling
+  // Block iOS Safari / Android Chrome edge-swipe back/forward navigation inside the game viewport!
+  viewport.addEventListener('touchstart', e => { e.preventDefault(); }, { passive: false });
+  viewport.addEventListener('touchmove', e => { e.preventDefault(); }, { passive: false });
+
+  // Pointer handling with generous 22px tap-vs-drag threshold for real fingers!
+  const DRAG_THRESHOLD = 22;
   const pointers = new Map();
   let gesture = null, moved = false, lastTap = { t: 0, x: 0, y: 0 };
   viewport.addEventListener('pointerdown', e => {
@@ -301,7 +364,7 @@
     if (!gesture) return;
     if (gesture.type === 'pan' && pointers.size === 1) {
       const dx = e.clientX - gesture.sx, dy = e.clientY - gesture.sy;
-      if (Math.hypot(dx, dy) > 8) { moved = true; hideBubble(); }
+      if (Math.hypot(dx, dy) > DRAG_THRESHOLD) { moved = true; }
       if (moved) { cam.x = gesture.cx + dx; cam.y = gesture.cy + dy; cam.clamp(); cam.apply(); hideTip(); }
     } else if (gesture.type === 'pinch' && pointers.size >= 2) {
       const [a, b] = Array.from(pointers.values());
@@ -335,22 +398,48 @@
 
   function hideTip() { $('#pan-tip').classList.add('hide'); }
 
+  // Smart nearest-unfound-item screen-space fallback (+22px generous finger cushion)
+  function findNearestUnfoundItem(cx, cy) {
+    const PAD = 22;
+    let bestId = null, bestDist = Infinity;
+    for (const it of R.items) {
+      if (state.found.has(it.id)) continue;
+      const el = itemEls[it.id];
+      if (!el) continue;
+      const r = el.getBoundingClientRect();
+      if (cx >= r.left - PAD && cx <= r.right + PAD && cy >= r.top - PAD && cy <= r.bottom + PAD) {
+        const mx = (r.left + r.right) / 2, my = (r.top + r.bottom) / 2;
+        const dist = Math.hypot(cx - mx, cy - my);
+        if (dist < bestDist) { bestDist = dist; bestId = it.id; }
+      }
+    }
+    return bestId;
+  }
+
   function handleTap(e) {
     const now = performance.now();
     const vr = viewport.getBoundingClientRect();
     const px = e.clientX - vr.left, py = e.clientY - vr.top;
     cluePop.hidden = true;
 
+    // 1. Direct DOM hit on an item
     const t = document.elementFromPoint(e.clientX, e.clientY) || e.target;
-    const hitEl = t.closest && t.closest('.hit');
+    const hitEl = t && t.closest && t.closest('.hit');
     if (hitEl) {
       const id = hitEl.dataset.item;
       if (!state.found.has(id)) { findItem(id); return; }
     }
-    const charEl = t.closest && t.closest('.hotspot');
-    if (charEl) { talk(charEl.dataset.char); return; }
 
-    if (now - lastTap.t < 320 && Math.hypot(px - lastTap.x, py - lastTap.y) < 35) {
+    // 2. Generous padded screen-space nearest-item fallback (effortless real-phone tapping!)
+    const nearId = findNearestUnfoundItem(e.clientX, e.clientY);
+    if (nearId) { findItem(nearId); return; }
+
+    // 3. Tapping a character pops/cycles their joke immediately
+    const charEl = t && t.closest && t.closest('.hotspot');
+    if (charEl) { talk(charEl.dataset.char, false); return; }
+
+    // 4. Double-tap to zoom
+    if (now - lastTap.t < 320 && Math.hypot(px - lastTap.x, py - lastTap.y) < 38) {
       lastTap.t = 0;
       const targetS = cam.s > cam.minS * 1.25 ? cam.minS : Math.min(cam.maxS, cam.minS * 1.9);
       const wx = (px - cam.x) / cam.s, wy = (py - cam.y) / cam.s;
@@ -359,7 +448,7 @@
     }
     lastTap = { t: now, x: px, y: py };
 
-    A.miss(); hideBubble();
+    A.miss();
     const wx = (px - cam.x) / cam.s, wy = (py - cam.y) / cam.s;
     const rip = document.createElement('div'); rip.className = 'miss-ring';
     rip.style.left = wx + 'px'; rip.style.top = wy + 'px';
@@ -406,52 +495,90 @@
     }
   }
 
-  // ---------- character speech bubbles (clamped strictly above bottom keybar!) ----------
-  let bubbleChar = null, bubbleTimer = 0;
+  // ---------- Auto-looping character speech bubbles (strictly BEHIND #items-layer, pointer-events: none) ----------
+  let bubbleChar = null, bubbleTimer = 0, autoTalkTimer = 0, autoCharCursor = 0;
   function worldToScreen(wx, wy) { return { x: cam.x + wx * cam.s, y: cam.y + wy * cam.s }; }
-  function talk(id) {
+
+  function talk(id, isAuto) {
     const c = R.characters.find(ch => ch.id === id);
     if (!c) return;
     const key = R.room + ':' + id;
     const i = state.charIdx[key] || 0; state.charIdx[key] = i + 1;
-    A.pop();
+    if (!isAuto) A.pop();
     $('.bubble-name', bubble).textContent = c.name;
     $('.bubble-text', bubble).textContent = c.lines[i % c.lines.length];
     bubble.hidden = false;
-    bubble.style.animation = 'none'; void bubble.offsetWidth; bubble.style.animation = '';
-    bubbleChar = c; positionBubble();
-    clearTimeout(bubbleTimer); bubbleTimer = setTimeout(hideBubble, 4500);
+    bubbleChar = c;
+    positionBubble();
+    clearTimeout(bubbleTimer);
+    bubbleTimer = setTimeout(hideBubble, isAuto ? 3800 : 4500);
+    if (!isAuto) scheduleNextAutoTalk(5200);
   }
+
   function positionBubble() {
     if (!bubbleChar || bubble.hidden) return;
     const c = bubbleChar;
-    const pc = worldToScreen(c.x, c.y);
-    const vis = pc.x > 30 && pc.x < innerWidth - 30;
-    if (!vis && !talk._panning) { talk._panning = true; cam.panTo(c.x, c.y, false); setTimeout(() => { talk._panning = false; positionBubble(); }, 600); }
-    const p = worldToScreen(c.x, c.y - c.r * 0.8);
+    const s = Math.max(0.25, cam.s);
+    const inv = 1 / s;
+    // Counter-scale bubble inside #world so it stays crisp CSS-pixel size while sitting strictly BEHIND #items-layer!
+    bubble.style.transform = 'scale(' + inv.toFixed(4) + ')';
     const bw = bubble.offsetWidth, bh = bubble.offsetHeight;
-    let left = clamp(p.x - bw / 2, 8, innerWidth - bw - 8);
-    let top = p.y - bh - 18;
+    const p = worldToScreen(c.x, c.y - c.r * 0.8);
+    const pc = worldToScreen(c.x, c.y);
+
+    let leftScr = clamp(p.x - bw / 2, 8, innerWidth - bw - 8);
+    let topScr = p.y - bh - 16;
     const hudBottom = ($('#screen-room .hud-top').getBoundingClientRect().bottom) + 6;
     const keyTop = ($('#keybar').getBoundingClientRect().top) - 8;
     const maxTop = Math.max(hudBottom, keyTop - bh);
+
     bubble.classList.remove('below');
-    if (top < hudBottom) {
+    if (topScr < hudBottom) {
       const belowTop = worldToScreen(c.x, c.y + c.r * 0.8).y + 14;
       if (belowTop + bh <= keyTop) {
-        top = belowTop;
+        topScr = belowTop;
         bubble.classList.add('below');
       } else {
-        // Landscape or tight vertical space: keep strictly above keybar & below hud-top!
-        top = clamp(pc.y - bh / 2, hudBottom, maxTop);
+        topScr = clamp(pc.y - bh / 2, hudBottom, maxTop);
       }
     }
-    top = clamp(top, hudBottom, maxTop);
-    bubble.style.left = left + 'px'; bubble.style.top = top + 'px';
-    bubble.style.setProperty('--tail', clamp(p.x - left, 18, bw - 18) + 'px');
+    topScr = clamp(topScr, hudBottom, maxTop);
+
+    // Convert clamped screen coords back into #world coordinates
+    const wx = (leftScr - cam.x) / s;
+    const wy = (topScr - cam.y) / s;
+    bubble.style.left = wx.toFixed(1) + 'px';
+    bubble.style.top = wy.toFixed(1) + 'px';
+    bubble.style.setProperty('--tail', clamp(p.x - leftScr, 18, bw - 18) + 'px');
   }
+
   function hideBubble() { bubble.hidden = true; bubbleChar = null; }
-  bubble.addEventListener('pointerdown', e => { e.stopPropagation(); if (bubbleChar) talk(bubbleChar.id); });
+
+  function stopAutoTalk() { clearTimeout(autoTalkTimer); }
+  function scheduleNextAutoTalk(delayMs) {
+    clearTimeout(autoTalkTimer);
+    autoTalkTimer = setTimeout(() => {
+      if (!$('#screen-room').classList.contains('active') || state.done || !heatherPop.hidden || !completeModal.hidden || !finaleModal.hidden) {
+        scheduleNextAutoTalk(2500);
+        return;
+      }
+      if (!R.characters.length) return;
+      // Prefer characters currently visible in the viewport so players see the joke right in front of them!
+      const visChars = R.characters.filter(c => {
+        const sc = worldToScreen(c.x, c.y);
+        return sc.x >= -20 && sc.x <= innerWidth + 20;
+      });
+      const pool = visChars.length ? visChars : R.characters;
+      const pick = pool[autoCharCursor % pool.length];
+      autoCharCursor++;
+      talk(pick.id, true);
+      scheduleNextAutoTalk(4600);
+    }, delayMs);
+  }
+  function startAutoTalk() {
+    autoCharCursor = 0;
+    scheduleNextAutoTalk(1200);
+  }
 
   // ---------- Heather hints ----------
   const hintBtn = $('#btn-hint'), heatherPop = $('#heather-pop');
@@ -459,6 +586,7 @@
   const COOL = 12;
   hintBtn.classList.add('ready');
   function heatherSay(text) {
+    hideBubble();
     $('#heather-text').textContent = text;
     heatherPop.hidden = false; heatherPop.classList.remove('out', 'top', 'right');
     $$('.heather-img, .heather-bubble', heatherPop).forEach(n => { n.style.animation = 'none'; void n.offsetWidth; n.style.animation = ''; });
@@ -479,7 +607,7 @@
     setTimeout(() => el.classList.remove('hinted'), 4100);
     setTimeout(() => {
       const ring = document.createElement('div'); ring.className = 'hint-ring';
-      const size = Math.max(it.h, it._w || it.h) * 1.6;
+      const size = Math.max(it.h, it._w || it.h) * 2.0;
       ring.style.width = ring.style.height = size + 'px'; ring.style.left = it.x + 'px'; ring.style.top = it.y + 'px';
       ring.style.transform = 'translate(-50%,-50%)';
       fxLayer.appendChild(ring); setTimeout(() => ring.remove(), 4100);
@@ -512,7 +640,7 @@
     resetRoom();
     A.setTheme(id);
     show('screen-room');
-    const tip = $('#pan-tip'); tip.classList.remove('hide'); setTimeout(() => tip.classList.add('hide'), 5000);
+    const tip = $('#pan-tip'); tip.classList.remove('hide'); setTimeout(() => tip.classList.add('hide'), 4500);
   }
   function resetRoom() {
     state.found.clear(); state.done = false; state.startTime = performance.now(); state.hints = 0;
@@ -527,6 +655,7 @@
   const finaleModal = $('#modal-finale');
 
   function openGrandFinale() {
+    stopAutoTalk();
     let totalSecs = 0, totalHints = 0;
     Object.keys(progress.cleared).forEach(k => {
       const r = progress.cleared[k];
@@ -541,6 +670,7 @@
 
   function complete() {
     state.done = true;
+    stopAutoTalk();
     const secs = Math.max(1, Math.round((performance.now() - state.startTime) / 1000));
     const wasAllCleared = clearedCount() === 5;
     const prev = progress.cleared[R.room];
@@ -582,7 +712,6 @@
   $('#btn-finale-map').addEventListener('click', () => { A.click(); finaleModal.hidden = true; confettiFinale.stop(); show('screen-map'); });
   $('#btn-finale-replay').addEventListener('click', () => { A.click(); finaleModal.hidden = true; confettiFinale.stop(); startRoom(R.room); });
 
-  // confetti factory
   function makeConfetti(canvasId) {
     const cv = $(canvasId), ctx = cv.getContext('2d'); let parts = [], raf = 0, running = false;
     const cols = ['#e63946', '#2ec4b6', '#ffd166', '#ffffff', '#7bdff2', '#f4a261'];
@@ -603,9 +732,7 @@
   const confetti = makeConfetti('#confetti');
   const confettiFinale = makeConfetti('#confetti-finale');
 
-  // initialize Room 1 DOM immediately
   buildRoom(1);
 
-  // debug/testing hooks
   window.__game = { state, cam, findItem, startRoom, show, talk, complete, openGrandFinale, renderDeckMap, getRoom: () => R };
 })();

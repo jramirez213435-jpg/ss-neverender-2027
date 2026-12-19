@@ -1,6 +1,6 @@
-// Original Web Audio chiptune soundtrack: festive bells + sleigh-bell groove + prog-rock arpeggios.
-// Distinct musical motifs/arrangements per deck (Rooms 1-5) + Grand Finale fanfare.
-// No samples, no copyrighted recordings or melodies.
+// Festive 16-bit MIDI/Chiptune Christmas Soundtrack — 5 public-domain holiday classics, one per deck!
+// Deck 10: Deck the Halls | Deck 6: Jingle Bells | Deck 12: We Wish You a Merry Christmas
+// Deck 13: Up on the Housetop (fast jogging tempo) | Deck 14: God Rest Ye Merry Gentlemen
 (function () {
   let ctx = null, master = null, musicGain = null, sfxGain = null;
   let muted = false;
@@ -8,57 +8,109 @@
   let timer = null, nextTime = 0, step = 0, playing = false;
   let themeId = 1;
 
-  // Per-deck musical arrangements: distinct key, tempo, chord progression, arpeggio, and bell melody
-  const THEMES = {
-    // Deck 10: Top Ten Speed — E minor driving holiday prog (classic Room 1 theme)
+  // Each melody step is an 8th note (midi note number, 0 = rest).
+  // Bass plays root/fifth festive oom-pah underneath; sleigh bells jingle on off-beats!
+  const SONGS = {
+    // Room 1 (Deck 10): Deck the Halls (G major, bright holiday bells)
     1: {
       bpm: 132,
-      progA: [ { r: 40, c: [0, 3, 7, 10] }, { r: 36, c: [0, 4, 7, 11] }, { r: 43, c: [0, 4, 7, 11] }, { r: 38, c: [0, 4, 7, 9] } ],
-      progB: [ { r: 40, c: [0, 3, 7, 12] }, { r: 45, c: [0, 3, 7, 10] }, { r: 36, c: [0, 4, 7, 11] }, { r: 47, c: [0, 4, 7, 10] } ],
-      arp: [0, 1, 2, 3, 2, 1, 0, 1, 2, 3, 2, 3, 1, 2, 3, 2],
-      bell: [76, 0, 79, 0, 83, 81, 79, 0, 76, 0, 74, 0, 71, 0, 74, 76],
-      arpWave: 'square', bassFilter: 700, doubleKick: false
+      mel: [
+        74,74,74,72, 71,71,69,69, 67,67,69,69, 71,71,67,67,
+        69,71,72,69, 71,71,71,69, 67,67,66,66, 67,67,0,0,
+        74,74,74,72, 71,71,69,69, 67,67,69,69, 71,71,67,67,
+        69,71,72,69, 71,71,71,69, 67,67,66,66, 67,67,0,0,
+        69,69,69,71, 72,72,69,69, 71,71,71,72, 74,74,69,69,
+        71,72,74,76, 78,78,79,79, 78,78,76,76, 74,74,0,0,
+        74,74,74,72, 71,71,69,69, 67,67,69,69, 71,71,67,67,
+        76,76,76,76, 74,74,74,72, 71,71,69,69, 67,67,0,0
+      ],
+      bass: [
+        43,50,43,50, 43,50,45,52, 43,50,48,55, 43,50,43,50,
+        45,52,50,57, 43,50,43,50, 48,55,50,57, 43,50,43,50,
+        43,50,43,50, 43,50,45,52, 43,50,48,55, 43,50,43,50,
+        45,52,50,57, 43,50,43,50, 48,55,50,57, 43,50,43,50,
+        50,57,50,57, 50,57,50,57, 43,50,43,50, 50,57,50,57,
+        43,50,47,54, 45,52,45,52, 50,57,45,52, 50,57,50,57,
+        43,50,43,50, 43,50,45,52, 43,50,48,55, 43,50,43,50,
+        48,55,48,55, 43,50,43,50, 48,55,50,57, 43,50,43,50
+      ]
     },
-    // Deck 6: Casino Cosmica & Open Bar — D minor velvet casino lounge-prog groove
+    // Room 2 (Deck 6): Jingle Bells (C major, classic upbeat casino holiday swing)
     2: {
-      bpm: 124,
-      progA: [ { r: 38, c: [0, 3, 7, 10] }, { r: 43, c: [0, 3, 7, 10] }, { r: 36, c: [0, 4, 7, 10] }, { r: 45, c: [0, 4, 7, 10] } ],
-      progB: [ { r: 38, c: [0, 3, 7, 14] }, { r: 41, c: [0, 4, 7, 11] }, { r: 34, c: [0, 4, 7, 11] }, { r: 45, c: [0, 4, 7, 10] } ],
-      arp: [0, 2, 1, 3, 0, 3, 2, 1, 0, 2, 3, 1, 2, 3, 1, 0],
-      bell: [74, 0, 77, 81, 0, 79, 77, 0, 74, 0, 72, 0, 69, 72, 74, 0],
-      arpWave: 'triangle', bassFilter: 850, doubleKick: false
-    },
-    // Deck 12: Pool Deck Palooza & Buffet — G major / E minor starry deck party rock
-    3: {
       bpm: 138,
-      progA: [ { r: 43, c: [0, 4, 7, 11] }, { r: 38, c: [0, 4, 7, 12] }, { r: 40, c: [0, 3, 7, 10] }, { r: 36, c: [0, 4, 7, 11] } ],
-      progB: [ { r: 36, c: [0, 4, 7, 12] }, { r: 43, c: [0, 4, 7, 11] }, { r: 45, c: [0, 3, 7, 10] }, { r: 38, c: [0, 4, 7, 10] } ],
-      arp: [0, 1, 2, 3, 3, 2, 1, 0, 1, 2, 3, 2, 0, 2, 3, 1],
-      bell: [79, 0, 83, 0, 86, 83, 81, 0, 79, 0, 76, 79, 81, 0, 83, 0],
-      arpWave: 'square', bassFilter: 920, doubleKick: false
+      mel: [
+        76,76,76,0, 76,76,76,0, 76,79,72,74, 76,76,0,0,
+        77,77,77,77, 77,76,76,76, 76,74,74,76, 74,0,79,0,
+        76,76,76,0, 76,76,76,0, 76,79,72,74, 76,76,0,0,
+        77,77,77,77, 77,76,76,76, 79,79,77,74, 72,72,0,0
+      ],
+      bass: [
+        48,55,48,55, 48,55,48,55, 48,55,48,55, 48,55,48,55,
+        53,60,53,60, 48,55,48,55, 50,57,50,57, 55,62,55,62,
+        48,55,48,55, 48,55,48,55, 48,55,48,55, 48,55,48,55,
+        53,60,53,60, 48,55,48,55, 55,62,55,62, 48,55,48,55
+      ]
     },
-    // Deck 13: Josh's Jogging Speedway — F# minor high-octane 150 BPM double-kick sprint!
+    // Room 3 (Deck 12): We Wish You a Merry Christmas (G major, bright festive 3/4 bounce)
+    3: {
+      bpm: 144,
+      mel: [
+        67,0, 72,0,72,74, 72,71,69,0,69,0,
+        69,0, 74,0,74,76, 74,72,71,0,67,0,
+        67,0, 76,0,76,77, 76,74,72,0,69,0,
+        67,67, 69,0,74,0, 71,0,72,0,0,0,
+        67,0, 72,0,72,0, 72,0,71,0,0,0,
+        71,0, 72,0,71,0, 69,0,67,0,0,0,
+        74,0, 76,0,74,0, 72,0,79,0,67,0,
+        67,67, 69,0,74,0, 71,0,72,0,0,0
+      ],
+      bass: [
+        43,50, 48,55,48,55, 45,52,45,52,45,52,
+        45,52, 50,57,50,57, 43,50,43,50,43,50,
+        43,50, 48,55,48,55, 45,52,45,52,45,52,
+        43,50, 45,52,50,57, 43,50,48,55,48,55,
+        43,50, 48,55,48,55, 48,55,43,50,43,50,
+        43,50, 48,55,43,50, 50,57,43,50,43,50,
+        50,57, 48,55,50,57, 48,55,43,50,43,50,
+        43,50, 45,52,50,57, 43,50,48,55,48,55
+      ]
+    },
+    // Room 4 (Deck 13): Up on the Housetop (F major, energetic 154 BPM jogging sprint!)
     4: {
-      bpm: 150,
-      progA: [ { r: 42, c: [0, 3, 7, 10] }, { r: 38, c: [0, 4, 7, 11] }, { r: 45, c: [0, 4, 7, 11] }, { r: 40, c: [0, 4, 7, 9] } ],
-      progB: [ { r: 42, c: [0, 3, 7, 12] }, { r: 47, c: [0, 3, 7, 10] }, { r: 38, c: [0, 4, 7, 11] }, { r: 49, c: [0, 4, 7, 10] } ],
-      arp: [0, 3, 1, 2, 0, 3, 2, 1, 3, 2, 1, 0, 2, 3, 1, 2],
-      bell: [78, 81, 0, 85, 83, 81, 78, 0, 76, 0, 78, 81, 85, 0, 83, 0],
-      arpWave: 'square', bassFilter: 1100, doubleKick: true
+      bpm: 154,
+      mel: [
+        77,77,77,79, 77,74,72,69, 72,0,74,0, 72,0,0,0,
+        77,77,77,79, 77,74,72,69, 72,0,74,0, 72,0,0,0,
+        74,74,74,0, 72,72,72,0, 70,70,70,72, 69,0,65,0,
+        74,74,74,77, 72,72,72,69, 70,70,72,74, 72,0,65,0
+      ],
+      bass: [
+        41,48,41,48, 41,48,41,48, 46,53,46,53, 41,48,41,48,
+        41,48,41,48, 41,48,41,48, 46,53,46,53, 41,48,41,48,
+        46,53,46,53, 41,48,41,48, 43,50,48,55, 41,48,41,48,
+        46,53,46,53, 41,48,41,48, 43,50,48,55, 41,48,41,48
+      ]
     },
-    // Deck 14: Unheavenly Sun Deck Grand Finale — A minor / C major triumphant festive anthem
+    // Room 5 (Deck 14): God Rest Ye Merry Gentlemen (E minor, rich festive holiday finale!)
     5: {
-      bpm: 126,
-      progA: [ { r: 45, c: [0, 3, 7, 12] }, { r: 41, c: [0, 4, 7, 11] }, { r: 36, c: [0, 4, 7, 11] }, { r: 43, c: [0, 4, 7, 11] } ],
-      progB: [ { r: 41, c: [0, 4, 7, 12] }, { r: 43, c: [0, 4, 7, 11] }, { r: 45, c: [0, 3, 7, 10] }, { r: 40, c: [0, 4, 7, 11] } ],
-      arp: [0, 1, 2, 3, 2, 3, 1, 2, 0, 2, 3, 2, 1, 3, 2, 3],
-      bell: [81, 0, 84, 0, 88, 86, 84, 0, 81, 0, 79, 0, 76, 79, 81, 84],
-      arpWave: 'triangle', bassFilter: 780, doubleKick: false
+      bpm: 134,
+      mel: [
+        64,0, 64,0,71,0, 71,0,69,0,67,0, 66,0,64,0, 62,0,64,0,66,0,67,0, 69,0,71,0,71,0,0,0,
+        64,0, 64,0,71,0, 71,0,69,0,67,0, 66,0,64,0, 62,0,64,0,66,0,67,0, 69,0,71,0,71,0,0,0,
+        72,0, 69,0,71,0, 72,0,74,0,76,0, 71,0,69,0, 67,0,64,0,66,0,67,0, 69,0,67,0,69,0,71,0,
+        72,0, 71,69,67,0, 66,0,64,0,67,0, 66,0,64,0, 69,0,67,66,64,0,62,0, 64,0,64,0,0,0,0,0
+      ],
+      bass: [
+        40,47, 40,47,40,47, 40,47,45,52,43,50, 47,54,40,47, 38,45,40,47,47,54,43,50, 45,52,47,54,47,54,47,54,
+        40,47, 40,47,40,47, 40,47,45,52,43,50, 47,54,40,47, 38,45,40,47,47,54,43,50, 45,52,47,54,47,54,47,54,
+        48,55, 45,52,47,54, 48,55,38,45,40,47, 47,54,45,52, 43,50,40,47,47,54,43,50, 45,52,43,50,45,52,47,54,
+        48,55, 47,54,43,50, 47,54,40,47,43,50, 47,54,40,47, 45,52,47,54,40,47,38,45, 40,47,40,47,40,47,40,47
+      ]
     }
   };
 
-  function curTheme() { return THEMES[themeId] || THEMES[1]; }
-  function curStepDur() { return 60 / curTheme().bpm / 4; }
+  function curSong() { return SONGS[themeId] || SONGS[1]; }
+  function curStepDur() { return 60 / curSong().bpm / 2; } // 8th notes
   function midi(n) { return 440 * Math.pow(2, (n - 69) / 12); }
 
   function ensure() {
@@ -67,11 +119,11 @@
     if (!AC) return;
     ctx = new AC();
     master = ctx.createGain(); master.gain.value = muted ? 0 : 1; master.connect(ctx.destination);
-    musicGain = ctx.createGain(); musicGain.gain.value = 0.32; musicGain.connect(master);
-    sfxGain = ctx.createGain(); sfxGain.gain.value = 0.6; sfxGain.connect(master);
-    const delay = ctx.createDelay(); delay.delayTime.value = 0.34;
-    const fb = ctx.createGain(); fb.gain.value = 0.22;
-    const wet = ctx.createGain(); wet.gain.value = 0.25;
+    musicGain = ctx.createGain(); musicGain.gain.value = 0.34; musicGain.connect(master);
+    sfxGain = ctx.createGain(); sfxGain.gain.value = 0.62; sfxGain.connect(master);
+    const delay = ctx.createDelay(); delay.delayTime.value = 0.24;
+    const fb = ctx.createGain(); fb.gain.value = 0.18;
+    const wet = ctx.createGain(); wet.gain.value = 0.22;
     musicGain.connect(delay); delay.connect(fb); fb.connect(delay); delay.connect(wet); wet.connect(master);
   }
 
@@ -81,7 +133,7 @@
     if (opts.slide) o.frequency.exponentialRampToValueAtTime(opts.slide, t + dur);
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(vol, t + (opts.attack || 0.005));
+    g.gain.exponentialRampToValueAtTime(vol, t + (opts.attack || 0.004));
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     let node = o;
     if (opts.filter) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = opts.filter; o.connect(f); node = f; }
@@ -93,41 +145,39 @@
   function noise(t, dur, vol, hp, dest) {
     if (!noiseBuf) { noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
     const s = ctx.createBufferSource(); s.buffer = noiseBuf;
-    const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = hp || 6000;
+    const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = hp || 7000;
     const g = ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     s.connect(f); f.connect(g); g.connect(dest || musicGain); s.start(t); s.stop(t + dur + 0.02);
   }
 
-  function bell(freq, t, vol) {
-    tone(freq, t, 0.9, 'sine', vol, musicGain, { attack: 0.002 });
-    tone(freq * 2.76, t, 0.35, 'sine', vol * 0.35, musicGain, { attack: 0.002 });
+  function chime(freq, t, vol) {
+    tone(freq, t, 0.55, 'sine', vol, musicGain, { attack: 0.002 });
+    tone(freq * 2, t, 0.28, 'triangle', vol * 0.4, musicGain, { attack: 0.002 });
+    tone(freq * 3, t, 0.14, 'sine', vol * 0.16, musicGain, { attack: 0.002 });
   }
 
   function scheduleStep(s, t) {
-    const th = curTheme(), STEP = curStepDur();
-    const bar = Math.floor(s / 16);
-    const inBar = s % 16;
-    const section = Math.floor(bar / 8) % 2;
-    const prog = section ? th.progB : th.progA;
-    const ch = prog[bar % 4];
-    if (inBar % 2 === 0) {
-      const oct = (inBar % 4 === 2) ? 12 : 0;
-      const fifth = (inBar === 14) ? 7 : 0;
-      tone(midi(ch.r + oct + fifth), t, STEP * 1.8, 'sawtooth', 0.22, musicGain, { filter: th.bassFilter });
+    const song = curSong(), STEP = curStepDur();
+    const i = s % song.mel.length;
+    const m = song.mel[i];
+    const b = song.bass[i % song.bass.length];
+
+    // Bright chiptune + holiday glockenspiel melody!
+    if (m) {
+      tone(midi(m), t, STEP * 0.92, 'square', 0.11, musicGain, { filter: 2800 });
+      chime(midi(m + 12), t, 0.15);
     }
-    const ai = th.arp[inBar];
-    const note = ch.r + 24 + ch.c[ai % ch.c.length] + (ai >= ch.c.length ? 12 : 0);
-    tone(midi(note), t, STEP * 1.4, th.arpWave, 0.08, musicGain, { filter: 3200 });
-    if (bar % 2 === 1 || themeId === 5) {
-      const m = th.bell[inBar];
-      if (m) bell(midi(m + (section ? -2 : 0)), t, themeId === 5 ? 0.14 : 0.16);
+    // Warm oom-pah festive triangle bass
+    if (b) {
+      tone(midi(b), t, STEP * 0.88, 'triangle', 0.28, musicGain);
     }
-    if (inBar % 2 === 1) noise(t, 0.06, 0.10, 7000);
-    if (inBar % 4 === 2) noise(t, 0.09, 0.16, 8000);
-    if (inBar === 0 || inBar === 8 || (inBar === 10 && bar % 2) || (th.doubleKick && (inBar === 6 || inBar === 14))) {
-      tone(120, t, 0.18, 'sine', 0.5, musicGain, { slide: 40 });
+    // Crisp sleigh-bell jingles on every beat & off-beat
+    if (s % 2 === 0) {
+      noise(t, 0.07, 0.14, 7800);
+      if (s % 4 === 0) tone(110, t, 0.12, 'sine', 0.22, musicGain, { slide: 46 });
+    } else {
+      noise(t, 0.05, 0.10, 8800);
     }
-    if (inBar === 4 || inBar === 12) noise(t, 0.12, 0.18, 1800);
   }
 
   function loop() {
@@ -147,7 +197,7 @@
       if (!playing) { playing = true; nextTime = ctx.currentTime + 0.05; loop(); }
     },
     setTheme(id) {
-      themeId = THEMES[id] ? id : 1;
+      if (SONGS[id] && themeId !== id) { themeId = id; step = 0; }
     },
     isMuted() { return muted; },
     toggleMute() {
@@ -158,41 +208,46 @@
     },
     found() {
       if (!ctx) return; const t = ctx.currentTime;
-      [88, 92, 95, 100].forEach((n, i) => tone(midi(n), t + i * 0.06, 0.35, 'triangle', 0.35, sfxGain));
-      tone(midi(76), t, 0.5, 'sine', 0.2, sfxGain);
+      [84, 88, 91, 96].forEach((n, i) => {
+        tone(midi(n), t + i * 0.055, 0.32, 'triangle', 0.34, sfxGain);
+        tone(midi(n + 12), t + i * 0.055, 0.24, 'sine', 0.14, sfxGain);
+      });
     },
     miss() {
       if (!ctx) return; const t = ctx.currentTime;
-      tone(140, t, 0.18, 'sine', 0.4, sfxGain, { slide: 60 });
-      noise(t, 0.08, 0.12, 300, sfxGain);
+      tone(150, t, 0.16, 'sine', 0.35, sfxGain, { slide: 65 });
+      noise(t, 0.06, 0.10, 320, sfxGain);
     },
     pop() {
       if (!ctx) return; const t = ctx.currentTime;
-      tone(520, t, 0.09, 'square', 0.18, sfxGain, { slide: 980 });
+      tone(540, t, 0.08, 'triangle', 0.18, sfxGain, { slide: 980 });
     },
     hint() {
       if (!ctx) return; const t = ctx.currentTime;
-      [79, 84, 88].forEach((n, i) => tone(midi(n), t + i * 0.09, 0.4, 'sine', 0.25, sfxGain));
+      [79, 83, 86, 91].forEach((n, i) => tone(midi(n), t + i * 0.08, 0.38, 'sine', 0.24, sfxGain));
     },
     click() {
-      if (!ctx) return; tone(660, ctx.currentTime, 0.07, 'square', 0.12, sfxGain, { slide: 880 });
+      if (!ctx) return; tone(680, ctx.currentTime, 0.06, 'triangle', 0.12, sfxGain, { slide: 920 });
     },
     fanfare() {
       if (!ctx) return; const t = ctx.currentTime;
-      const mel = [[64, 0], [67, .12], [71, .24], [76, .36], [74, .6], [76, .72], [79, .84], [83, 1.0]];
-      mel.forEach(([n, d]) => { tone(midi(n), t + d, 0.35, 'square', 0.18, sfxGain, { filter: 3500 }); bell(midi(n + 12), t + d, 0.12); });
-      [40, 47, 52, 55].forEach(n => tone(midi(n), t + 1.0, 1.4, 'sawtooth', 0.12, sfxGain, { filter: 1200 }));
-      for (let i = 0; i < 14; i++) noise(t + 1.0 + i * 0.07, 0.07, 0.12, 7000, sfxGain);
+      // "We Wish You a Merry Christmas" celebratory chime burst!
+      const mel = [[67,0],[72,.14],[72,.28],[74,.38],[72,.48],[71,.58],[69,.68],[69,.82],[74,.96],[71,1.10],[72,1.24]];
+      mel.forEach(([n, d]) => {
+        tone(midi(n), t + d, 0.34, 'square', 0.16, sfxGain, { filter: 3200 });
+        tone(midi(n + 12), t + d, 0.45, 'sine', 0.18, sfxGain);
+      });
+      for (let i = 0; i < 12; i++) noise(t + 0.1 + i * 0.1, 0.07, 0.12, 7800, sfxGain);
     },
     grandFanfare() {
       if (!ctx) return; const t = ctx.currentTime;
-      const mel = [[60, 0], [64, .11], [67, .22], [72, .34], [71, .52], [72, .64], [76, .78], [79, .92], [84, 1.12]];
+      const mel = [[67,0],[72,.13],[72,.26],[74,.36],[72,.46],[71,.56],[69,.66],[74,.80],[76,.92],[74,1.04],[72,1.16],[79,1.32],[84,1.50]];
       mel.forEach(([n, d]) => {
-        tone(midi(n), t + d, 0.45, 'square', 0.2, sfxGain, { filter: 3800 });
-        bell(midi(n + 12), t + d, 0.18);
+        tone(midi(n), t + d, 0.42, 'square', 0.18, sfxGain, { filter: 3400 });
+        tone(midi(n + 12), t + d, 0.55, 'sine', 0.22, sfxGain);
       });
-      [48, 52, 55, 60, 64].forEach(n => tone(midi(n), t + 1.12, 1.8, 'sawtooth', 0.12, sfxGain, { filter: 1400 }));
-      for (let i = 0; i < 20; i++) noise(t + 1.1 + i * 0.065, 0.08, 0.14, 7200, sfxGain);
+      [48, 52, 55, 60].forEach(n => tone(midi(n), t + 1.5, 1.6, 'triangle', 0.16, sfxGain));
+      for (let i = 0; i < 18; i++) noise(t + 0.1 + i * 0.09, 0.08, 0.14, 8000, sfxGain);
     }
   };
   window.GameAudio = A;
